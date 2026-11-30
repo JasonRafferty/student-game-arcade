@@ -194,7 +194,8 @@ async function loadGames() {
   if (!grid) return;
 
   try {
-    const response = await fetch(`${baseUrl}games.json`);
+    // no-cache: always check for a newer list, so newly added games appear straight away.
+    const response = await fetch(`${baseUrl}games.json`, { cache: 'no-cache' });
     if (!response.ok) throw new Error(`Game list returned ${response.status}`);
     const games = await response.json();
 
