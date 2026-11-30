@@ -27,6 +27,15 @@
     "logo": "games/armaans_ultimate_quiz_clash/assets/quiz-clash-pixel-sticker.png"
   },
   {
+    "folder": "cat_valley",
+    "path": "cat_valley/index.html",
+    "title": "Cat Valley · SPaG Survival",
+    "description": "Race your cat across the valley in a game of tag, and answer Year 6 grammar and punctuation questions at the hedge gates to stay safe.",
+    "stage": "sats",
+    "subject": "english",
+    "logo": "logos/cat-valley.svg"
+  },
+  {
     "folder": "eshaan_spag_game",
     "path": "eshaan_spag_game.html",
     "title": "Eshaan's SPAG Road Race",

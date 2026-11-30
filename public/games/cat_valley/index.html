@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cat Valley · SPaG Survival</title>
+  <meta name="description" content="Race your cat across the valley in a game of tag, and answer Year 6 grammar and punctuation questions at the hedge gates to stay safe.">
+  <meta name="game-stage" content="sats">
+  <meta name="game-subject" content="english">
+  <meta name="game-logo" content="logos/cat-valley.svg">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-BWcUs3L8.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Bhql-zCD.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ================= MAIN MENU ================= -->
+  <section id="menu" class="screen visible">
+    <div class="menu-card">
+      <h1 class="logo"><span>Cat</span> <span>Valley</span></h1>
+      <p class="tagline">Run across the valley. Answer the grammar gates. Don't get caught!</p>
+      <button id="btn-play" class="btn big primary">▶ Play</button>
+      <div class="field">
+        <label>Difficulty</label>
+        <div class="seg" id="seg-diff">
+          <button data-v="easy">Easy<small>Year 4–5</small></button>
+          <button data-v="normal">Normal<small>Year 6</small></button>
+          <button data-v="hard">Hard<small>Y6 Challenge</small></button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Mode</label>
+        <div class="seg" id="seg-mode">
+          <button data-v="classic">Classic</button>
+          <button data-v="practice">Practice</button>
+          <button data-v="sats">SATs Challenge</button>
+        </div>
+        <p class="hint" id="mode-desc"></p>
+      </div>
+      <div class="menu-row">
+        <button class="btn" id="btn-custom">🎨 My Cat</button>
+        <button class="btn" id="btn-progress">🏆 Progress</button>
+        <button class="btn" id="btn-teacher">🎓 Teacher</button>
+        <button class="btn" id="btn-howto">❓ How to play</button>
+      </div>
+      <p class="menu-profile" id="menu-profile"></p>
+      <p class="tiny" id="menu-diff-note"></p>
+    </div>
+  </section>
+
+  <!-- ================= CUSTOMISE ================= -->
+  <section id="customise" class="screen">
+    <div class="panel side">
+      <h2>Customise your cat</h2>
+      <div class="field"><label for="cat-name">Name</label><input id="cat-name" maxlength="14" /></div>
+      <div class="field"><label>Fur colour</label><div class="swatches" id="sw-fur"></div></div>
+      <div class="field"><label>Pattern</label><div class="seg wrap" id="seg-pattern"></div></div>
+      <div class="field"><label>Eyes</label><div class="swatches" id="sw-eyes"></div></div>
+      <div class="field"><label>Hat <span class="pts" id="hat-pts"></span></label><div class="seg wrap hats" id="seg-hat"></div><p class="hint" id="hat-next"></p></div>
+      <button class="btn primary" data-back>✓ Done</button>
+    </div>
+  </section>
+
+  <!-- ================= TEACHER ================= -->
+  <section id="teacher" class="screen">
+    <div class="panel wide">
+      <h2>🎓 Teacher &amp; tutoring settings</h2>
+      <div class="cols">
+        <div>
+          <div class="field"><label>Question difficulty (SPaG)</label>
+            <select id="t-edu"><option value="easy">Easy · Year 4–5</option><option value="normal">Normal · Year 6</option><option value="hard">Hard · Year 6 Challenge</option></select></div>
+          <div class="field"><label>AI difficulty (catchers)</label>
+            <select id="t-ai"><option value="easy">Easy · slower catchers, 60s crossings</option><option value="normal">Normal · 45s crossings</option><option value="hard">Hard · faster, smarter, 36s crossings</option></select></div>
+          <div class="field"><label>Game mode</label>
+            <select id="t-mode"><option value="classic">Classic</option><option value="practice">Practice (unlimited crossings)</option><option value="sats">SATs Challenge (Year 6 topics)</option></select></div>
+          <div class="field"><label>Number of crossings (Classic) <b id="t-cross-v"></b></label><input type="range" id="t-cross" min="1" max="10" step="1" /></div>
+          <div class="field"><label>AI cats <b id="t-cats-v"></b></label><input type="range" id="t-cats" min="5" max="29" step="1" /></div>
+          <div class="field"><label>Catcher speed <b id="t-speed-v"></b></label><input type="range" id="t-speed" min="0.7" max="1.3" step="0.05" /></div>
+          <label class="check"><input type="checkbox" id="t-pen" /> Slow-down penalty for wrong answers</label>
+          <p class="hint">Question difficulty and AI difficulty are independent: e.g. Hard grammar with Easy catchers.</p>
+        </div>
+        <div>
+          <div class="field"><label>SPaG topics <span class="link" id="t-all">all</span> · <span class="link" id="t-none">none</span></label>
+            <div id="t-topics" class="topics"></div>
+          </div>
+        </div>
+      </div>
+      <div class="menu-row">
+        <button class="btn" id="t-review">📊 Review pupil results</button>
+        <button class="btn primary" data-back>✓ Save &amp; back</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PROGRESS ================= -->
+  <section id="progress" class="screen">
+    <div class="panel wide">
+      <h2>🏆 Progress &amp; leaderboard</h2>
+      <div class="cols">
+        <div>
+          <h3>Topic mastery (all sessions)</h3>
+          <p class="hint" id="p-mastery"></p>
+          <div id="p-topics" class="bars"></div>
+        </div>
+        <div>
+          <h3>Hall of Fame</h3>
+          <table class="table" id="p-fame"></table>
+          <h3>Recent sessions</h3>
+          <div class="scroll"><table class="table" id="p-recent"></table></div>
+        </div>
+      </div>
+      <div class="menu-row">
+        <button class="btn danger" id="p-clear">Clear saved results</button>
+        <button class="btn primary" data-back>Back</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HOW TO PLAY ================= -->
+  <section id="howto" class="screen">
+    <div class="panel wide">
+      <h2>❓ How to play</h2>
+      <div class="cols">
+        <div>
+          <h3>The rules</h3>
+          <ul class="rules">
+            <li>20 cats start in the <b class="y">safe zone</b>. One cat is secretly picked as the first <b class="r">catcher</b>.</li>
+            <li>When the countdown ends, every <b class="g">runner</b> must sprint to the safe zone on the other side.</li>
+            <li>The valley is split by a hedge with three <b>grammar gates</b>: <b class="ga">A</b>, <b class="gb">B</b> and <b class="gc">C</b>. Read the question at the top and run through the gate with the right answer.</li>
+            <li>Correct answer: <b>+10 points</b>, a speed boost and a <b>🛡 shield</b> (catchers can't tag you for a moment). Wrong answer: you slow down for 2 seconds.</li>
+            <li>You also get a short shield the moment you leave the safe zone, so catchers can't wait at the edge.</li>
+            <li>Get tagged and you <b class="r">join the catchers</b>! Then chase and click to tag the runners.</li>
+            <li>Survive three crossings to win. Catchers win if everyone is caught. Don't dawdle: anyone outside the safe zone when time runs out is caught.</li>
+            <li>Hide in bushes: catchers can't see you from far away.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Controls</h3>
+          <table class="table keys">
+            <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Move</td></tr>
+            <tr><td>Mouse</td><td>Turn the camera (scroll to zoom)</td></tr>
+            <tr><td><kbd>Shift</kbd></td><td>Sprint (uses stamina)</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Jump (over logs and crates, or over a lunging catcher!)</td></tr>
+            <tr><td><kbd>C</kbd></td><td>Slide / dodge</td></tr>
+            <tr><td>Left click</td><td>Tag a runner (when you're a catcher)</td></tr>
+            <tr><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></td><td>Answer bonus questions (as a catcher)</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>Leaderboard</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Pause</td></tr>
+          </table>
+          <h3>Points</h3>
+          <p>SPaG: 10 per correct answer, +15 for three in a row.<br />Survival: 5 per crossing, 5 per catch.</p>
+        </div>
+      </div>
+      <button class="btn primary" data-back>Got it!</button>
+    </div>
+  </section>
+
+  <!-- ================= HUD ================= -->
+  <section id="hud" class="hidden">
+    <div id="hud-tl">
+      <div id="role" class="role runner">RUNNER</div>
+      <div id="crossing"><span id="cross-text">Crossing 1/3</span><div id="pips"></div></div>
+      <div id="timer">0:45</div>
+    </div>
+    <div id="qpanel" class="hidden">
+      <div id="q-topic"></div>
+      <div id="q-text"></div>
+      <div id="q-opts"></div>
+    </div>
+    <div id="feedback" class="hidden"></div>
+    <div id="hud-tr">
+      <div class="score"><span>SPaG</span><b id="s-spag">0</b></div>
+      <div class="score"><span>Survival</span><b id="s-surv">0</b></div>
+      <div class="score small"><span>Accuracy</span><b id="s-acc">–</b></div>
+      <div class="score small"><span>Streak</span><b id="s-streak">0</b></div>
+    </div>
+    <div id="hud-bl">
+      <div class="counts"><span class="g">🐱 <b id="c-run">19</b> <span id="c-run-l">runners</span></span><span class="r">😼 <b id="c-catch">1</b> <span id="c-catch-l">catchers</span></span></div>
+      <div id="stamina"><div id="stamina-fill"></div></div>
+      <div id="status-effects"></div>
+    </div>
+    <div id="feed"></div>
+    <div id="banner"></div>
+    <div id="hint"></div>
+    <div id="bonus" class="hidden">
+      <div class="bonus-title">⭐ Bonus SPaG question <small>press 1, 2 or 3</small></div>
+      <div id="b-text"></div>
+      <div id="b-opts"></div>
+    </div>
+    <div id="scoreboard" class="hidden"><h3>Leaderboard</h3><table class="table" id="sb-table"></table></div>
+    <div id="click-resume" class="hidden">Click to play</div>
+  </section>
+
+  <!-- ================= PAUSE ================= -->
+  <section id="pause" class="screen">
+    <div class="panel side">
+      <h2>⏸ Paused</h2>
+      <button class="btn primary big" id="btn-resume">Resume</button>
+      <div class="field"><label>Mouse sensitivity <b id="sens-v"></b></label><input type="range" id="sens" min="0.2" max="3" step="0.1" /></div>
+      <div class="field"><label>Volume <b id="vol-v"></b></label><input type="range" id="vol" min="0" max="1" step="0.05" /></div>
+      <label class="check"><input type="checkbox" id="invert" /> Invert mouse Y</label>
+      <div class="menu-row">
+        <button class="btn" id="btn-restart">↻ Restart</button>
+        <button class="btn" id="btn-end">End match</button>
+        <button class="btn" id="btn-menu">Main menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RESULTS ================= -->
+  <section id="results" class="screen">
+    <div class="panel wide">
+      <h2 id="r-title">Runners escaped!</h2>
+      <p id="r-sub" class="lead"></p>
+      <div id="r-rewards"></div>
+      <div class="cols three">
+        <div class="card">
+          <h3>📚 SPaG report</h3>
+          <div class="big-stats"><div><b id="r-acc">0%</b><span>accuracy</span></div><div><b id="r-correct">0/0</b><span>correct</span></div><div><b id="r-spag">0</b><span>SPaG points</span></div></div>
+          <h4>Strongest topics</h4><ul id="r-strong" class="tl"></ul>
+          <h4>Topics to practise</h4><ul id="r-weak" class="tl"></ul>
+        </div>
+        <div class="card">
+          <h3>🏃 Survival</h3>
+          <div class="big-stats"><div><b id="r-cross">0</b><span>crossings</span></div><div><b id="r-catches">0</b><span>catches</span></div><div><b id="r-surv">0</b><span>survival pts</span></div></div>
+          <p id="r-survtext"></p>
+          <p id="r-streak"></p>
+        </div>
+        <div class="card">
+          <h3>🏆 Match leaderboard</h3>
+          <table class="table" id="r-board"></table>
+        </div>
+      </div>
+      <div class="menu-row">
+        <button class="btn primary big" id="btn-again">↻ Play again</button>
+        <button class="btn" id="btn-results-menu">Main menu</button>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
