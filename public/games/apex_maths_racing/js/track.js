@@ -8,16 +8,21 @@ export const CIRCUITS = [
     id: 'silverstone', name: 'Silverstone', country: 'GREAT BRITAIN', flag: '🇬🇧', halfWidth: 7.5, runoff: 20,
     desc: 'High-speed Maggotts–Becketts, the Hangar Straight and Club. 5.891 km.',
     runoffStyle: 'tarmac', sky: { elevation: 32, azimuth: 200, turbidity: 6 }, length: '5.891 km', turns: 18,
+    elevation: [[0, 0], [250, 0], [800, 2.5], [1400, 4.5], [2000, 1.5], [2700, 3.5], [3300, 6], [4000, 2.5], [4700, 3.5], [5250, 0.5], [5450, 0]],
   },
   {
     id: 'monaco', name: 'Monaco', country: 'MONACO', flag: '🇲🇨', halfWidth: 5.4, runoff: 0,
     desc: 'Barriers everywhere: Casino, the Grand Hotel hairpin, the tunnel and the Swimming Pool. 3.337 km.',
     runoffStyle: 'none', sky: { elevation: 40, azimuth: 160, turbidity: 3 }, length: '3.337 km', turns: 19,
+    // harbour → Ste Devote → the climb of Beau Rivage → Massenet and Casino Square (the top) → down past Mirabeau
+    // and the Grand Hotel hairpin (both hairpins kept level) → Portier → the tunnel → back to the harbour front
+    elevation: [[0, 0], [230, 0.5], [380, 4], [620, 18], [820, 31], [900, 34], [1050, 31], [1130, 27.5], [1228, 27], [1292, 22.5], [1365, 22], [1490, 12.5], [1650, 6], [1900, 2], [2150, 0], [2700, 0], [3315, 0]],
   },
   {
     id: 'monza', name: 'Monza', country: 'ITALY', flag: '🇮🇹', halfWidth: 7, runoff: 18,
     desc: 'The Temple of Speed: huge straights, chicanes, the Lesmos and the Parabolica. 5.793 km.',
     runoffStyle: 'gravel', sky: { elevation: 28, azimuth: 230, turbidity: 8 }, length: '5.793 km', turns: 11,
+    elevation: [[0, 0], [400, 0], [1000, 1], [1700, 3], [2300, 4.5], [2900, 3], [3600, 1.5], [4300, 2.5], [4900, 0.5], [5150, 0]],
   },
 ];
 
@@ -171,6 +176,9 @@ export class Track {
     };
     const P = this.pit;
     P.fullFrom = P.from + P.ramp; P.fullTo = P.to - P.ramp;
+    // Keep the divider off the merge ramps and align collision with the mesh endpoints.
+    P.wallFrom = Math.ceil(P.fullFrom / this.ds);
+    P.wallTo = Math.floor(P.fullTo / this.ds);
     // 6 garages spaced along the full-width section
     const mid = (P.fullFrom + P.fullTo) / 2;
     this.boxS = [];
@@ -197,7 +205,10 @@ export class Track {
     const off = this.pitOffset(s);
     return off > this.halfW + 1.5 && lat * this.pit.side > this.halfW + 1;
   }
-  pitWallActive(s) { const r = this.rel(s); return r > this.pit.fullFrom - 30 && r < this.pit.fullTo + 30; }
+  pitWallActive(s) {
+    const r = this.rel(s);
+    return r >= this.pit.wallFrom * this.ds && r <= this.pit.wallTo * this.ds;
+  }
 
   // Minimum-curvature style racing line by iterative relaxation.
   computeRacingLine() {
@@ -229,7 +240,8 @@ export class Track {
   lineAt(s) { const f = this.wrapS(s) / this.ds, i = Math.floor(f) % this.n, t = f - Math.floor(f); return this.line[i] + (this.line[(i + 1) % this.n] - this.line[i]) * t; }
 
   // Ideal speed for a car with a given grip level, along the racing line (m/s).
-  speedProfile(grip = 1, vmax = 92, power = 1) {
+  // brake > 1 = a later braker (stronger braking, so the braking zone is shorter).
+  speedProfile(grip = 1, vmax = 92, power = 1, brake = 1) {
     const n = this.n, v = new Float32Array(n), ds = this.ds;
     for (let i = 0; i < n; i++) {
       const R = 1 / Math.max(1e-4, Math.abs(this.lineK[i]));
@@ -240,7 +252,7 @@ export class Track {
     for (let pass = 0; pass < 2; pass++) {
       for (let k = 2 * n; k >= 0; k--) { // braking (backwards)
         const i = k % n, j = (i + 1) % n;
-        const dec = (20 + 0.0035 * v[j] * v[j]) * Math.min(1.1, grip);
+        const dec = (20 + 0.0035 * v[j] * v[j]) * Math.min(1.1, grip) * brake;
         v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * dec * ds));
       }
       for (let k = 0; k <= 2 * n; k++) { // acceleration (forwards)
@@ -252,6 +264,99 @@ export class Track {
     return v;
   }
   computeSpeedProfile() { this.profile = this.speedProfile(1, 92); }
+
+  // ---------- hills ----------
+  // Track height at distance s from the start line (smoothly between the profile points).
+  elevAt(s) {
+    const E = this.def.elevation; if (!E) return 0;
+    const L = this.length; s = this.wrapS(s);
+    for (let k = 0; k < E.length; k++) {
+      const [s0, h0] = E[k], [s1raw, h1] = E[(k + 1) % E.length], s1 = k + 1 < E.length ? s1raw : L;
+      if (s >= s0 && s <= s1) { const t = (s - s0) / Math.max(1, s1 - s0); return h0 + (h1 - h0) * (1 - Math.cos(t * Math.PI)) / 2; }
+    }
+    return 0;
+  }
+  // Ground height anywhere: follows the track's height near it and settles to 0 further away.
+  heightAt(x, z) {
+    if (!this.def.elevation) return 0;
+    if (!this.hs) {
+      const step = Math.max(1, Math.round(4 / this.ds)), xs = [], zs = [], es = [], grid = new Map(), C = 32;
+      for (let i = 0; i < this.n; i += step) {
+        const k = xs.length; xs.push(this.x[i]); zs.push(this.z[i]); es.push(this.elevAt(i * this.ds));
+        const key = Math.floor(this.x[i] / C) + ',' + Math.floor(this.z[i] / C);
+        if (!grid.has(key)) grid.set(key, []); grid.get(key).push(k);
+      }
+      this.hs = { xs: Float32Array.from(xs), zs: Float32Array.from(zs), es: Float32Array.from(es), grid, C };
+    }
+    const { xs, zs, es, grid, C } = this.hs, N = xs.length;
+    // nearest stretch of track first, so nearby parts of the circuit at other heights don't mix in
+    let d2min = Infinity, kmin = -1;
+    const cx = Math.floor(x / C), cz = Math.floor(z / C);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const list = grid.get((cx + a) + ',' + (cz + b)); if (!list) continue;
+      for (const k of list) { const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2; if (d2 < d2min) { d2min = d2; kmin = k; } }
+    }
+    if (kmin < 0) for (let k = 0; k < N; k += 4) { const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2; if (d2 < d2min) { d2min = d2; kmin = k; } }
+    if (d2min > 260 * 260) return 0;
+    let sw = 0, swe = 0;
+    for (let j = -16; j <= 16; j += 2) { // smooth along that stretch (±64 m)
+      const k = (kmin + j + N) % N, d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
+      const w = 1 / ((d2 + 25) * (d2 + 25));
+      sw += w; swe += w * es[k];
+    }
+    const d = Math.sqrt(d2min), fade = d < 30 ? 1 : Math.max(0, 1 - (d - 30) / 230);
+    return (swe / sw) * fade * fade * (3 - 2 * fade);
+  }
+  // Uphill slope (rise per metre) in direction (fx, fz) at (x, z).
+  slopeAt(x, z, fx, fz) { return (this.heightAt(x + fx * 2, z + fz * 2) - this.heightAt(x - fx * 2, z - fz * 2)) / 4; }
+
+  // ---------- racing helpers (AI lines, overtaking, DRS) ----------
+  // How much the track is turning here, signed towards the inside of the corner (lat units):
+  // 0 on straights, up to ±1 in proper corners. The inside of a corner has the same sign as k.
+  insideW(s) {
+    if (!this.kSmooth) {
+      const n = this.n, w = Math.max(2, Math.round(12 / this.ds));
+      this.kSmooth = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let t = 0; for (let d = -w; d <= w; d++) t += this.k[this.wrapIndex(i + d)]; this.kSmooth[i] = t / (2 * w + 1); }
+    }
+    const i = this.idx(s);
+    return Math.sign(this.kSmooth[i]) * Math.min(1, this.cornerness[i] * 120);
+  }
+  // The next real corner within `range` metres: { dist, sign } (sign = inside side), or null.
+  cornerAhead(s, range = 120) {
+    for (let d = 0; d <= range; d += this.ds * 2) {
+      const i = this.idx(s + d);
+      if (this.cornerness[i] > 1 / 200) {
+        let best = 0;
+        for (let e = 0; e < 40; e += this.ds) { const k = this.k[this.idx(s + d + e)]; if (Math.abs(k) > Math.abs(best)) best = k; }
+        return { dist: d, sign: Math.sign(best) || 1 };
+      }
+    }
+    return null;
+  }
+  // DRS zones on the long straights: [{ from, to }] in track metres.
+  findDRSZones() {
+    const n = this.n, straight = (j) => this.cornerness[j] < 1 / 700, segs = [];
+    let start = -1;
+    for (let i = 0; i < n * 2; i++) {
+      const j = i % n;
+      if (straight(j) && start < 0) start = i;
+      if (!straight(j) && start >= 0) {
+        // a straight that runs over the start line is found once, starting before the line
+        const wrapsIn = start === 0 && straight(n - 1);
+        if (start < n && !wrapsIn) segs.push({ s: start * this.ds, len: (i - start) * this.ds });
+        start = -1;
+      }
+    }
+    let long = segs.filter((z) => z.len >= 350);
+    if (!long.length) { const best = [...segs].sort((a, b) => b.len - a.len)[0]; if (best && best.len >= 160) long = [best]; }
+    return long.map((z) => ({ from: this.wrapS(z.s + 50), len: z.len - 150 })).filter((z) => z.len > 100);
+  }
+  drsZoneAt(s) {
+    const zones = this.drsZones || (this.drsZones = this.findDRSZones());
+    for (let k = 0; k < zones.length; k++) if (this.wrapS(s - zones[k].from) < zones[k].len) return k;
+    return -1;
+  }
   profileAt(s, prof = this.profile) { return prof[this.idx(s)]; }
 
   // ---------- geometry ----------
@@ -442,7 +547,7 @@ export class Track {
       group.add(new THREE.Mesh(g, white));
     }
     // pit wall (concrete) between track and pit lane
-    const f0 = Math.floor((P.fullFrom - 30) / this.ds), f1 = Math.ceil((P.fullTo + 30) / this.ds);
+    const { wallFrom: f0, wallTo: f1 } = P;
     const concrete = std({ color: 0xd8d8d2, roughness: 0.85 });
     for (const off of [P.wallLat - 0.4, P.wallLat + 0.4]) {
       const w = new THREE.Mesh(this.wall(() => sg * off, 0, 1.1, { from: f0, to: f1, step: 1 }), concrete);

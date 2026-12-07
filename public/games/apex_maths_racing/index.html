@@ -22,7 +22,6 @@
     <div>
       <div class="tag red">RACE. THINK. PIT. WIN.</div>
       <h1>Real circuits.<br><span>Real pit stops.</span></h1>
-      <p class="muted">Drive Silverstone, Monaco and Monza, built from real track maps. Dive into the pit lane, pick your tyres and answer the crew's maths question. Get it right for a lightning-fast stop.</p>
     </div>
   </section>
 
@@ -30,9 +29,12 @@
     <button class="active" data-tab="raceTab">RACE</button>
     <button data-tab="garage">GARAGE</button>
     <button data-tab="quests">QUESTS</button>
+    <button data-tab="collection">COLLECTION</button>
+    <button data-tab="rivalsTab">RIVALS</button>
   </nav>
 
   <section id="raceTab" class="panel active">
+    <div id="champ"></div>
     <h2>Choose your circuit</h2>
     <div class="circuits" id="tracks"></div>
     <div class="setup">
@@ -48,24 +50,108 @@
   </section>
 
   <section id="garage" class="panel">
-    <div class="garage-top">
-      <div class="preview-wrap"><canvas id="carPreview"></canvas><div class="preview-name" id="previewName"></div></div>
-      <div class="designer"><h2>Livery designer</h2><div id="designer"></div></div>
+    <div class="garage-layout">
+      <div class="garage-sidebar">
+        <div class="preview-wrap" id="garagePreview">
+          <canvas id="carPreview" aria-label="Rotating preview of your car"></canvas>
+          <div class="preview-badge" id="previewBadge" hidden>TRYING ON</div>
+          <button type="button" id="previewFullscreen" class="ghost">Full screen</button>
+          <button type="button" id="turntableToggle" class="ghost" hidden>Pause rotation</button>
+          <div class="preview-name" id="previewName"></div>
+        </div>
+        <div class="garage-detail" id="garageDetail" aria-live="polite"></div>
+      </div>
+      <div class="garage-main">
+        <div class="garage-topbar">
+          <div class="garage-tabs" role="tablist" aria-label="Garage categories">
+            <button type="button" role="tab" id="garageTabAppearance" aria-controls="garageAppearance" aria-selected="true">Looks</button>
+            <button type="button" role="tab" id="garageTabLiveries" aria-controls="garageLiveries" aria-selected="false" tabindex="-1">Paint</button>
+            <button type="button" role="tab" id="garageTabCars" aria-controls="garageCars" aria-selected="false" tabindex="-1">Cars</button>
+            <button type="button" role="tab" id="garageTabUpgrades" aria-controls="garageUpgrades" aria-selected="false" tabindex="-1">Performance</button>
+            <button type="button" role="tab" id="garageTabChallenges" aria-controls="garageChallenges" aria-selected="false" tabindex="-1">Challenges</button>
+          </div>
+          <div class="garage-balance" id="garageBalance" aria-live="polite"></div>
+        </div>
+        <div id="garageContent" class="garage-content">
+          <section id="garageAppearance" role="tabpanel" aria-labelledby="garageTabAppearance" tabindex="0">
+            <p class="shelf-intro">Parts and extras that change how your car and team look. They don’t change your speed.</p>
+            <h3>Car parts</h3>
+            <div class="tiles" data-shelf="parts"></div>
+            <h3>Driver and crew</h3>
+            <div class="tiles" data-shelf="people"></div>
+            <h3>Garage</h3>
+            <div class="tiles" data-shelf="garageKit"></div>
+          </section>
+          <section id="garageLiveries" role="tabpanel" aria-labelledby="garageTabLiveries" tabindex="0" hidden>
+            <p class="shelf-intro">Every paint job in one place. Pick one to try it on, then make it yours.</p>
+            <div class="filters" id="paintFilters" role="group" aria-label="Show paint jobs"></div>
+            <div class="tiles paint-tiles" data-shelf="paints"></div>
+            <details class="customise">
+              <summary>Customise colours, finish and number</summary>
+              <div id="designer" class="designer"></div>
+            </details>
+          </section>
+          <section id="garageCars" role="tabpanel" aria-labelledby="garageTabCars" tabindex="0" hidden>
+            <p class="shelf-intro">Choose which car you race. Specialist chassis change how it handles.</p>
+            <h3>Your cars</h3>
+            <div class="tiles" data-shelf="cars"></div>
+            <h3>Specialist chassis</h3>
+            <div class="tiles" data-shelf="chassis"></div>
+          </section>
+          <section id="garageUpgrades" role="tabpanel" aria-labelledby="garageTabUpgrades" tabindex="0" hidden>
+            <p class="shelf-intro">Upgrades that make your car faster, grippier or quicker in the pits.</p>
+            <h3>Team upgrades</h3>
+            <div class="upgrade-list" id="upgrades"></div>
+            <h3>Performance packages</h3>
+            <div class="tiles" data-shelf="performance"></div>
+          </section>
+          <section id="garageChallenges" role="tabpanel" aria-labelledby="garageTabChallenges" tabindex="0" hidden>
+            <p class="shelf-intro">Rewards you earn by doing something special in a race. Challenge paint jobs are in the Paint tab.</p>
+            <h3>Race challenges</h3>
+            <div class="tiles" data-shelf="challenges"></div>
+            <h3>Trophy room</h3>
+            <div class="tiles" data-shelf="collection"></div>
+          </section>
+        </div>
+      </div>
     </div>
-    <h2>Livery collection</h2>
-    <div class="livery-grid" id="liveries"></div>
-    <h2>Upgrades</h2>
-    <div class="upgrade-grid" id="upgrades"></div>
-    <h2>Your cars</h2>
-    <div class="grid" id="cars"></div>
   </section>
 
   <section id="quests" class="panel">
     <h2>Quests & rewards</h2>
-    <div class="grid" id="questCards"></div>
+    <div id="questCards"></div>
+    <div class="reset-box">
+      <div>
+        <b>Start again</b>
+        <p class="small">Clear points, quests, race records and trophies. You keep your garage items and settings.</p>
+      </div>
+      <button class="btn-sm" id="resetRewards" type="button">Reset rewards and achievements</button>
+    </div>
   </section>
 
-  <footer>Fictional teams and drivers. Circuit layouts are based on OpenStreetMap data (bacinger/f1-circuits, MIT licence).</footer>
+  <section id="rivalsTab" class="panel">
+    <h2>Your rivals</h2>
+    <p class="muted">These five drivers race against you. Each one has their own driving style. In time trial you race alone against your ghost.</p>
+    <div class="rivals" id="rivals"></div>
+  </section>
+
+  <section id="collection" class="panel">
+    <h2>Trophy collection</h2>
+    <div id="awardShelf"></div>
+  </section>
+
+  <dialog id="expandedPreview" aria-label="Full-screen car preview"></dialog>
+  <dialog class="reset-dialog" id="resetRewardsDialog" aria-labelledby="resetRewardsTitle" aria-describedby="resetRewardsDescription">
+    <form method="dialog">
+      <h2 id="resetRewardsTitle">Reset rewards and achievements?</h2>
+      <p id="resetRewardsDescription">This clears points, quest progress, race records, championship progress and any trophies and medals. You keep your purchased garage items and settings.</p>
+      <div class="row">
+        <button class="ghost" value="cancel" autofocus>Cancel</button>
+        <button value="reset">Yes, reset</button>
+      </div>
+    </form>
+  </dialog>
+
 </div>
 
 <div id="raceRoot"></div>

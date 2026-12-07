@@ -1,73 +1,44 @@
 // Year 6 (UK KS2) maths questions, themed around the pit wall. Answers are numbers.
 const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const round2 = (x) => Math.round(x * 100) / 100;
-
 const generators = [
-  () => { // percentage of an amount
-    const p = pick([10, 20, 25, 30, 40, 50, 75, 5, 15]), base = pick([40, 60, 80, 120, 160, 200, 240, 320, 360, 400]);
-    return { topic: 'Percentages', text: `The fuel tank holds ${base} litres. What is ${p}% of ${base}?`, answer: round2(base * p / 100), explain: `${p}% = ${p}/100, so ${base} × ${p} ÷ 100 = ${round2(base * p / 100)}` };
+  () => {
+    const a = ri(12, 45), b = ri(5, 19);
+    return { topic: 'Addition', text: `The crew has ${a} wheel nuts and brings ${b} more. How many are there now?`, answer: a + b, explain: `${a} + ${b} = ${a + b}` };
   },
-  () => { // fraction of an amount
-    const d = pick([3, 4, 5, 6, 8]), n = ri(1, d - 1), k = ri(3, 12), base = d * k;
-    return { topic: 'Fractions', text: `The team has ${base} tyres. ${n}/${d} of them are softs. How many soft tyres are there?`, answer: n * k, explain: `${base} ÷ ${d} = ${k}, then ${k} × ${n} = ${n * k}` };
+  () => {
+    const total = ri(20, 60), used = ri(4, 19);
+    return { topic: 'Subtraction', text: `The team has ${total} spare tyres and uses ${used}. How many are left?`, answer: total - used, explain: `${total} − ${used} = ${total - used}` };
   },
-  () => { // long multiplication
-    const a = ri(12, 48), b = ri(11, 29);
-    return { topic: 'Multiplication', text: `A mechanic tightens ${b} wheel nuts per hour for ${a} hours. How many nuts is that? (${a} × ${b})`, answer: a * b, explain: `${a} × ${b} = ${a * b}` };
+  () => {
+    const cars = ri(2, 12), answer = cars * 4;
+    return { topic: 'Multiplication', text: `There are ${cars} cars. Each car needs 4 tyres. How many tyres are needed?`, answer, explain: `${cars} × 4 = ${answer}` };
   },
-  () => { // division
-    const b = ri(4, 12), q = ri(12, 45);
-    return { topic: 'Division', text: `${b * q} km shared equally over ${b} laps. How many km per lap?`, answer: q, explain: `${b * q} ÷ ${b} = ${q}` };
+  () => {
+    const boxes = ri(2, 6), each = ri(2, 10), total = boxes * each;
+    return { topic: 'Division', text: `Share ${total} tools equally between ${boxes} boxes. How many go in each box?`, answer: each, explain: `${total} ÷ ${boxes} = ${each}` };
   },
-  () => { // decimals × whole number
-    const a = pick([1.2, 2.5, 3.4, 4.6, 5.8, 0.6, 7.5, 1.25]), b = ri(3, 9);
-    return { topic: 'Decimals', text: `One lap is ${a} km. How far are ${b} laps in km?`, answer: round2(a * b), explain: `${a} × ${b} = ${round2(a * b)}` };
+  () => {
+    const [fraction, parts] = pick([['Half', 2], ['A third', 3], ['A quarter', 4]]);
+    const answer = ri(2, 9), total = answer * parts;
+    return { topic: 'Fractions', text: `${fraction} of the team's ${total} tyres are soft. How many soft tyres are there?`, answer, explain: `${total} ÷ ${parts} = ${answer}` };
   },
-  () => { // order of operations
-    const a = ri(2, 9), b = ri(2, 9), c = ri(2, 6);
-    return { topic: 'Order of operations', text: `Pit wall puzzle: what is ${a} + ${b} × ${c}?`, answer: a + b * c, explain: `Multiply first: ${b} × ${c} = ${b * c}, then add ${a} = ${a + b * c}` };
+  () => {
+    const [percent, divisor] = pick([[10, 10], [25, 4], [50, 2]]);
+    const answer = ri(2, 10), total = answer * divisor;
+    return { topic: 'Percentages', text: `The tank holds ${total} litres. How many litres is ${percent}% of that?`, answer, explain: `${percent}% means one part out of ${divisor}: ${total} ÷ ${divisor} = ${answer}` };
   },
-  () => { // speed distance time
-    const sp = pick([60, 90, 120, 150, 180, 200, 240]), t = pick([2, 3, 4, 5]);
-    return { topic: 'Speed, distance, time', text: `The transporter drives at ${sp} km/h for ${t} hours. How many km does it travel?`, answer: sp * t, explain: `distance = speed × time = ${sp} × ${t} = ${sp * t}` };
+  () => {
+    const first = ri(2, 6) + 0.5, second = ri(1, 4) + 0.5;
+    return { topic: 'Decimals', text: `The car drives ${first} km, then another ${second} km. How far does it go in total?`, answer: first + second, explain: `${first} + ${second} = ${first + second}` };
   },
-  () => { // negative numbers
-    const morning = -ri(2, 8), rise = ri(6, 18);
-    return { topic: 'Negative numbers', text: `At dawn the track was ${morning}°C. It warmed up by ${rise}°C. What is the temperature now?`, answer: morning + rise, explain: `${morning} + ${rise} = ${morning + rise}` };
+  () => {
+    const seats = ri(12, 98), answer = Math.round(seats / 10) * 10;
+    return { topic: 'Rounding', text: `${seats} fans are in the stand. Round this to the nearest 10.`, answer, explain: `Look at the ones digit: ${seats} rounds to ${answer}` };
   },
-  () => { // ratio
-    const a = ri(1, 4), b = ri(2, 5), k = ri(2, 6);
-    return { topic: 'Ratio', text: `Red and white kerb blocks are in the ratio ${a}:${b}. There are ${a * k} red blocks. How many white blocks?`, answer: b * k, explain: `${a * k} ÷ ${a} = ${k} groups, × ${b} = ${b * k}` };
-  },
-  () => { // area
-    const w = ri(4, 12), l = ri(6, 25);
-    return { topic: 'Area', text: `A pit box is a rectangle ${l} m long and ${w} m wide. What is its area in m²?`, answer: w * l, explain: `area = ${l} × ${w} = ${w * l}` };
-  },
-  () => { // perimeter
-    const w = ri(3, 15), l = ri(10, 30);
-    return { topic: 'Perimeter', text: `The garage floor is ${l} m by ${w} m. What is its perimeter in metres?`, answer: 2 * (w + l), explain: `2 × (${l} + ${w}) = ${2 * (w + l)}` };
-  },
-  () => { // unit conversion
-    const km = pick([1.5, 2.4, 3.7, 4.25, 5.8, 0.75]);
-    return { topic: 'Converting units', text: `How many metres are in ${km} km?`, answer: km * 1000, explain: `1 km = 1000 m, so ${km} × 1000 = ${km * 1000}` };
-  },
-  () => { // squares and cubes
-    const n = ri(3, 12), cube = Math.random() < 0.3 && n <= 6;
-    return { topic: cube ? 'Cube numbers' : 'Square numbers', text: `What is ${n}${cube ? '³' : '²'}?`, answer: cube ? n ** 3 : n * n, explain: cube ? `${n} × ${n} × ${n} = ${n ** 3}` : `${n} × ${n} = ${n * n}` };
-  },
-  () => { // mean
-    const vals = [ri(80, 99), ri(80, 99), ri(80, 99)]; const s = vals[0] + vals[1] + vals[2]; const fix = (3 - (s % 3)) % 3; vals[2] += fix;
-    const mean = (s + fix) / 3;
-    return { topic: 'Mean average', text: `Lap times in seconds: ${vals.join(', ')}. What is the mean lap time?`, answer: mean, explain: `(${vals.join(' + ')}) ÷ 3 = ${mean}` };
-  },
-  () => { // algebra
-    const x = ri(3, 15), m = ri(2, 6), c = ri(1, 20);
-    return { topic: 'Algebra', text: `${m}n + ${c} = ${m * x + c}. What is n?`, answer: x, explain: `${m * x + c} − ${c} = ${m * x}, then ÷ ${m} = ${x}` };
-  },
-  () => { // rounding
-    const n = ri(10000, 99999);
-    return { topic: 'Rounding', text: `${n} fans came to the race. Round this to the nearest thousand.`, answer: Math.round(n / 1000) * 1000, explain: `Look at the hundreds digit: ${n} → ${Math.round(n / 1000) * 1000}` };
+  () => {
+    const length = ri(4, 9), width = ri(2, 4), answer = length * width;
+    return { topic: 'Area', text: `A rectangular pit box is ${length} metres long and ${width} metres wide. What is its area in square metres?`, answer, explain: `${length} × ${width} = ${answer}` };
   },
 ];
 

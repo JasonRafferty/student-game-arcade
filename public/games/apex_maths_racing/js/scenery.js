@@ -50,7 +50,7 @@ class BoxBatch {
 }
 
 export function setupSky(scene, renderer, def, night) {
-  const sky = new Sky(); sky.scale.setScalar(9000);
+  const sky = new Sky(); sky.scale.setScalar(9000); sky.userData.noWarp = true;
   const u = sky.material.uniforms;
   u.turbidity.value = def.sky.turbidity * 0.6; u.rayleigh.value = 2.2;
   u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
@@ -71,7 +71,8 @@ export function setupSky(scene, renderer, def, night) {
     const starG = new THREE.BufferGeometry(), pts = [], r = rng(5);
     for (let i = 0; i < 1500; i++) { const v = new THREE.Vector3().setFromSphericalCoords(7000, r() * 1.35, r() * Math.PI * 2); pts.push(v.x, v.y, v.z); }
     starG.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    scene.add(new THREE.Points(starG, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })));
+    const stars = new THREE.Points(starG, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false }));
+    stars.userData.noWarp = true; scene.add(stars);
     scene.fog = new THREE.Fog(0x0a1020, 250, 2600);
   } else {
     scene.add(sky);
@@ -103,15 +104,16 @@ export function buildScenery(track, scene, { night = false, quality = 'high', bo
     g.computeVertexNormals();
     const t = tex.paving().clone(); t.needsUpdate = true; t.repeat.set(W / 10, W / 10);
     const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 , polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
-    ground.receiveShadow = true; scene.add(ground);
+    ground.receiveShadow = true; ground.userData.ground = true; scene.add(ground);
     const wt = tex.water().clone(); wt.needsUpdate = true; wt.repeat.set(200, 200);
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshStandardMaterial({ map: wt, color: 0x5d9cbf, roughness: 0.08, metalness: 0.35 }));
-    sea.rotation.x = -Math.PI / 2; sea.position.set(cx, -0.8, cz); scene.add(sea);
+    sea.rotation.x = -Math.PI / 2; sea.position.set(cx, -0.8, cz); sea.userData.noWarp = true; scene.add(sea);
     out.update = (dt) => { wt.offset.x += dt * 0.004; wt.offset.y += dt * 0.002; };
   } else {
     const t = (def.id === 'silverstone' ? tex.grass() : tex.grass()).clone(); t.needsUpdate = true; t.repeat.set(8000 / 32, 8000 / 32);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshStandardMaterial({ map: t, roughness: 1, color: def.id === 'monza' ? 0xd8e6c8 : 0xffffff , polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, 0, cz); ground.receiveShadow = true; scene.add(ground);
+    // enough vertices (every 40 m) for the ground to follow the hills
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, 200, 200), new THREE.MeshStandardMaterial({ map: t, roughness: 1, color: def.id === 'monza' ? 0xd8e6c8 : 0xffffff , polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, 0, cz); ground.receiveShadow = true; ground.userData.ground = true; scene.add(ground);
     if (def.id === 'silverstone') { // farm fields beyond the circuit
       const ft = tex.field().clone(); ft.needsUpdate = true; ft.repeat.set(6, 6);
       const fieldMat = new THREE.MeshStandardMaterial({ map: ft, roughness: 1 , polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 });
@@ -160,7 +162,7 @@ export function buildScenery(track, scene, { night = false, quality = 'high', bo
       if (team) {
         const door = new THREE.Mesh(new THREE.PlaneGeometry(17, 5.6), new THREE.MeshStandardMaterial({ map: garageTexture(team), emissive: 0xffffff, emissiveMap: garageTexture(team), emissiveIntensity: night ? 0.7 : 0.25 }));
         door.rotation.y = toLane * Math.PI / 2; door.position.set(toLane * 9.02, 2.8, 0); g.add(door);
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ map: tex.label(team.name.toUpperCase(), team.livery.base, '#ffffff', 1024, 128, '900 80px system-ui, Helvetica, Arial'), toneMapped: false }));
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ map: tex.label(team.gear?.signature ? `#${team.number} · ${team.name.toUpperCase()}` : team.name.toUpperCase(), team.livery.base, '#ffffff', 1024, 128, '900 80px system-ui, Helvetica, Arial'), toneMapped: false }));
         sign.rotation.y = toLane * Math.PI / 2; sign.position.set(toLane * 9.03, 5.0, 0); g.add(sign);
       } else {
         const door = new THREE.Mesh(new THREE.PlaneGeometry(17, 5.6), new THREE.MeshStandardMaterial({ color: 0x5b636b, roughness: 0.6, metalness: 0.4 }));
@@ -182,6 +184,15 @@ export function buildScenery(track, scene, { night = false, quality = 'high', bo
         const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6.8), new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
         glow.rotation.x = -Math.PI / 2; glow.position.y = 0.01; mark.add(glow);
         out.boxMarker = glow;
+      }
+      if (team.gear?.board) {
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.8), new THREE.MeshBasicMaterial({
+          map: tex.label('CLEAN SWEEP', '#162943', '#aaffc3'), side: THREE.DoubleSide,
+        }));
+        const spot = track.point(s - 5.5, sg * (P.boxLat + 3.3));
+        board.position.set(spot.x, 1.2, spot.z);
+        board.rotation.y = h + Math.PI;
+        scene.add(board);
       }
       out.crews.push(makeCrew(scene, track, team, s, sg));
     });
@@ -225,13 +236,20 @@ export function buildScenery(track, scene, { night = false, quality = 'high', bo
       const i = track.idx(c.s), side = c.side > 0 ? 1 : 0;
       const lat = c.side * (track.barrier[side][i] + 4);
       const depth = 16;
-      // check the footprint is clear of other track parts
+      // Check the stand's real footprint is clear of the track. The stand is a straight
+      // block, so test points along that straight block (not along the curving track):
+      // on a bend or chicane its ends would otherwise cut across the road.
       let ok = true;
-      for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) for (const dd of [0, depth]) {
-        const q = track.point(c.s + t * c.len, lat + c.side * dd);
-        const near = track.nearestDist(q.x, q.z, 2);
-        if (near.dist < hw + 6) ok = false;
-        if (isMonaco && insidePoly(q.x, q.z, track.data.sea)) ok = false;
+      {
+        const { p: cp, h: ch } = frameAt(c.s, lat + c.side * depth / 2);
+        const cos = Math.cos(ch), sin = Math.sin(ch), away = -c.side;
+        // lx across the stand (+ = away from the track), lz along it; the roof overhangs 4 m towards the track
+        const checks = [[-depth / 2, hw + 6], [0, hw + 6], [depth / 2, hw + 6], [-depth / 2 - 4, hw + 2]];
+        for (let lz = -c.len / 2; lz <= c.len / 2 && ok; lz += 3) for (const [lx, clear] of checks) {
+          const x = away * lx, wx = cp.x + x * cos + lz * sin, wz = cp.z - x * sin + lz * cos;
+          if (track.nearestDist(wx, wz, 2).dist < clear) { ok = false; break; }
+          if (isMonaco && insidePoly(wx, wz, track.data.sea)) { ok = false; break; }
+        }
       }
       if (!ok) continue;
       placed.push(c.s);
@@ -417,8 +435,12 @@ function makeCrew(scene, track, team, boxS, sg) {
   const body = new THREE.CapsuleGeometry(0.27, 0.85, 4, 8); body.translate(0, 0.72, 0);
   const head = new THREE.SphereGeometry(0.17, 12, 8); head.translate(0, 1.5, 0);
   const N = 10;
-  const bm = new THREE.InstancedMesh(body, new THREE.MeshStandardMaterial({ color: team.livery.base, roughness: 0.7 }), N);
-  const hm = new THREE.InstancedMesh(head, new THREE.MeshStandardMaterial({ color: team.livery.accent, roughness: 0.3, metalness: 0.2 }), N);
+  const uniform = team.gear?.crew || team.gear?.signature;
+  const reversed = !!team.gear?.crew && team.gearStyles?.uniform === 1;
+  const suit = uniform ? team.livery[reversed ? 'base' : 'accent'] : team.livery.base;
+  const cap = uniform ? team.livery[reversed ? 'accent' : 'base'] : team.livery.accent;
+  const bm = new THREE.InstancedMesh(body, new THREE.MeshStandardMaterial({ color: suit, roughness: 0.7 }), N);
+  const hm = new THREE.InstancedMesh(head, new THREE.MeshStandardMaterial({ color: cap, roughness: 0.3, metalness: 0.2 }), N);
   bm.castShadow = hm.castShadow = true;
   scene.add(bm, hm);
   // local frame: a = along track, b = lateral (towards garage = +)
@@ -442,4 +464,40 @@ function makeCrew(scene, track, team, boxS, sg) {
   };
   for (let k = 0; k < 30; k++) place();
   return { setWorking: (w) => { state.working = w; }, update: (time) => place(time) };
+}
+
+// Hills: lift everything already in the scene (road, kerbs, barriers, buildings, trees, ground) to the
+// circuit's height at each point. Done once after the circuit is built; cars follow the height each frame.
+export function applyElevation(track, scene) {
+  if (!track.def.elevation) return;
+  const seenGeo = new Set(), v = new THREE.Vector3(), inv = new THREE.Matrix4(), m = new THREE.Matrix4();
+  scene.updateMatrixWorld(true);
+  const visit = (o) => {
+    if (o.userData.noWarp) return;
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        v.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld);
+        m.elements[13] += track.heightAt(v.x, v.z);
+        o.setMatrixAt(i, m);
+      }
+      o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere?.();
+    } else if ((o.isMesh || o.isLineSegments || o.isLine || o.isPoints) && o.geometry?.attributes?.position) {
+      if (seenGeo.has(o.geometry)) o.geometry = o.geometry.clone(); // shared shapes are lifted separately for each use
+      seenGeo.add(o.geometry);
+      const pos = o.geometry.attributes.position;
+      inv.copy(o.matrixWorld).invert();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        v.y += track.heightAt(v.x, v.z);
+        v.applyMatrix4(inv);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      pos.needsUpdate = true;
+      if (o.userData.ground) o.geometry.computeVertexNormals();
+      o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox();
+    }
+    for (const c of o.children) visit(c);
+  };
+  for (const c of scene.children) visit(c);
 }

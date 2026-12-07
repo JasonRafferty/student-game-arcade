@@ -151,9 +151,13 @@ export const tex = {
     g.fillText(text, w / 2, h / 2 + 3);
     g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(0, 0, w, 6);
   }),
-  label: (text, bg, fg, w = 512, h = 128, font = '900 72px system-ui, Helvetica, Arial') => make(`lbl_${text}_${bg}_${fg}_${w}`, w, h, (g) => {
+  label: (text, bg, fg, w = 512, h = 128, font = '900 72px system-ui, Helvetica, Arial', outline = null) => make(`lbl_${text}_${bg}_${fg}_${w}_${h}_${font}_${outline}`, w, h, (g) => {
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); } else g.clearRect(0, 0, w, h);
     g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (outline) {
+      g.strokeStyle = outline; g.lineWidth = 14; g.lineJoin = 'round';
+      g.strokeText(text, w / 2, h / 2 + 4);
+    }
     g.fillText(text, w / 2, h / 2 + 4);
   }, { repeat: false }),
   sidewall: (band) => make(`sidewall_${band}`, 256, 256, (g, w, h) => {
@@ -300,9 +304,18 @@ function neonLines(g, w, h, a, b) {
 
 export function liveryTexture(team) {
   const L = team.livery, pattern = L.pattern || 'classic';
-  return make(`livery_${pattern}_${L.base}_${L.accent}_${L.stripe}`, 1024, 512, (g, w, h) => {
+  const carbon = L.finish === 'carbon';
+  return make(`livery_${pattern}_${L.base}_${L.accent}_${L.stripe}_${carbon}`, 1024, 512, (g, w, h) => {
     g.fillStyle = L.base; g.fillRect(0, 0, w, h);
     (PATTERNS[pattern] || PATTERNS.classic)(g, w, h, L, rand(pattern.length * 7919 + 3));
+    if (carbon) {
+      for (let y = 0; y < h; y += 6) {
+        for (let x = (y % 12 ? 0 : 6); x < w; x += 12) {
+          g.fillStyle = 'rgba(9, 12, 18, 0.32)'; g.fillRect(x, y, 6, 6);
+          g.fillStyle = 'rgba(255, 255, 255, 0.10)'; g.fillRect(x, y, 6, 1);
+        }
+      }
+    }
     // underside darker
     const grd = g.createLinearGradient(0, 0, 0, h);
     grd.addColorStop(0, 'rgba(0,0,0,.55)'); grd.addColorStop(.16, 'rgba(0,0,0,0)');

@@ -3,11 +3,24 @@
 import * as THREE from 'three';
 import { tex, liveryTexture, liveryGlowTexture } from './textures.js';
 
+export const CRITICAL_TYRE_WEAR = 0.9;
+
+export function needsTyres(car) {
+  return !car.pit.done || car.wear >= CRITICAL_TYRE_WEAR;
+}
+
 export const TYRES = {
   soft: { name: 'Soft', colour: '#e8262e', grip: 1.07, wear: 1.6 },
   medium: { name: 'Medium', colour: '#f5c518', grip: 1.0, wear: 1.0 },
   hard: { name: 'Hard', colour: '#f2f2f2', grip: 0.94, wear: 0.62 },
+  inter: { name: 'Intermediate', colour: '#3cb34a', grip: 0.88, wear: 1.1 },
+  wet: { name: 'Wet', colour: '#2a7fe0', grip: 0.8, wear: 1.2 },
 };
+// Grip of each tyre in dry or wet conditions. Slicks (soft/medium/hard) slide around in the rain;
+// intermediates and wets overheat and lose grip on a dry track.
+const WET_GRIP = { soft: 0.68, medium: 0.66, hard: 0.62, inter: 0.9, wet: 0.88 };
+export function tyreGrip(compound, wet) { return wet ? WET_GRIP[compound] : TYRES[compound].grip; }
+export function tyreWear(compound, wet) { return TYRES[compound].wear * (wet ? (['inter', 'wet'].includes(compound) ? 1 : 0.8) : (compound === 'inter' ? 1.8 : compound === 'wet' ? 2.6 : 1)); }
 
 const Z_MIN = -2.85, Z_MAX = 3.15;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -147,9 +160,12 @@ function merge(list) {
 // ---------- materials ----------
 const matCache = new Map();
 function teamMaterials(team) {
-  const key = JSON.stringify([team.code, team.livery, team.helmet, team.tcam]);
+  const key = JSON.stringify([team.code, team.livery, team.helmet, team.tcam, team.gear, team.gearStyles]);
   if (matCache.has(key)) return matCache.get(key);
-  const L = team.livery;
+  const L = team.livery, gear = team.gear ?? {}, style = team.gearStyles ?? {};
+  const rimColour = gear.wheels === 'rims' ? ['#eec467', '#6b7684', '#bb283c'][style.rims ?? 0]
+    : gear.wheels === 'kerbrims' ? '#a9e6fd' : gear.wheels === 'covers' ? '#efefe7' : '#24272b';
+  const haloColour = gear.halo === 'goldhalo' ? '#e7b43f' : style.halo === 1 ? '#acb7c2' : L.accent;
   const F = {
     gloss: { roughness: 0.32, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.06 },
     matte: { roughness: 0.75, metalness: 0.05, clearcoat: 0, clearcoatRoughness: 1 },
@@ -162,16 +178,18 @@ function teamMaterials(team) {
   const physical = (o) => new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, ...o });
   const carbonMap = tex.carbon(); carbonMap.repeat.set(6, 6);
   const m = {
-    livery: physical({ map: liveryTexture(team), ...F, ...glowOpts }),
+    livery: physical({ map: liveryTexture(team), ...F, ...glowOpts,
+      ...(gear.finish ? { roughness: 0.48, metalness: 0.55, clearcoat: 0.65, roughnessMap: carbonMap } : {}) }),
     paint: physical({ color: L.base, ...F }),
     accent: physical({ color: L.accent, ...F }),
     carbon: physical({ map: carbonMap, color: 0x8a8f96, roughness: 0.38, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.55, metalness: 0.2, side: THREE.DoubleSide }),
     tyre: new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: 0.88, metalness: 0 }),
-    rim: physical({ color: 0x24272b, roughness: 0.3, metalness: 0.8, clearcoat: 0.5 }),
+    halo: physical({ color: haloColour, metalness: 0.8, roughness: 0.28 }),
+    rim: physical({ color: rimColour, roughness: 0.3, metalness: 0.8, clearcoat: 0.5 }),
     metal: new THREE.MeshStandardMaterial({ color: 0xb9c0c7, roughness: 0.25, metalness: 0.95 }),
     helmet: physical({ color: team.helmet || L.accent, roughness: 0.2, metalness: 0.1, clearcoat: 1 }),
-    visor: physical({ color: 0x111820, roughness: 0.05, metalness: 0.9, clearcoat: 1 }),
+    visor: physical({ color: gear.helmet ? ['#141f30', '#4f99da', '#594632'][style.helmet ?? 0] : 0x111820, roughness: 0.05, metalness: 0.9, clearcoat: 1 }),
     tcam: new THREE.MeshStandardMaterial({ color: team.tcam || 0xf5e026, roughness: 0.4 }),
     rain: new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff1010, emissiveIntensity: 0.2 }),
   };
@@ -186,7 +204,10 @@ function sidewallMaterial(compound) {
 
 // ---------- the car ----------
 export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
-  const M = teamMaterials(team);
+  const M = teamMaterials(team), gear = team.gear ?? {}, style = team.gearStyles ?? {};
+  const classic = gear.body === 'classic' || gear.chassis === 'street' && !gear.body;
+  const modern = gear.body === 'modern' || gear.chassis === 'works' && !gear.body;
+  const rearLift = classic ? 0.16 : gear.chassis === 'speedway' ? -0.12 : 0;
   const parts = {}; // material key -> geometries
   const add = (key, g) => { (parts[key] ||= []).push(g); };
   const both = (key, g) => { add(key, g); add(key, mirrorX(g)); };
@@ -222,7 +243,10 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
     { z: -1.3, x: 0.33, y: 0.3, w: 0.12, h: 0.14, n: 3.6 },
     { z: -1.66, x: 0.22, y: 0.27, w: 0.07, h: 0.09, n: 3.4 },
   ];
-  both('livery', loft(pod, { capEnd: true }));
+  both('livery', loft(pod.map(section => ({
+    ...section, n: classic ? 2.4 : modern ? 5.5 : section.n,
+    w: section.w * (classic ? 1.22 : modern ? 0.9 : 1),
+  })), { capEnd: true }));
   const inlet = new THREE.CircleGeometry(1, 24); inlet.scale(0.115, 0.15, 1); inlet.translate(0.49, 0.43, 0.551);
   both('black', inlet);
 
@@ -240,8 +264,8 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
 
   // Halo
   const hoop = [[0.29, 0.72, -0.42], [0.31, 0.86, -0.27], [0.29, 0.93, -0.02], [0.18, 0.955, 0.17], [0, 0.96, 0.25], [-0.18, 0.955, 0.17], [-0.29, 0.93, -0.02], [-0.31, 0.86, -0.27], [-0.29, 0.72, -0.42]];
-  add('black', tube(hoop, 0.028, 60));
-  add('black', tube([[0, 0.96, 0.25], [0, 0.9, 0.42], [0, 0.76, 0.52]], 0.03, 16));
+  add(gear.halo ? 'halo' : 'black', tube(hoop, 0.028, 60));
+  add(gear.halo ? 'halo' : 'black', tube([[0, 0.96, 0.25], [0, 0.9, 0.42], [0, 0.76, 0.52]], 0.03, 16));
 
   // Mirrors
   const mirror = new THREE.SphereGeometry(1, 16, 10); mirror.scale(0.095, 0.045, 0.05); mirror.translate(0.42, 0.72, 0.36);
@@ -252,7 +276,7 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
   // Floor, edge wings, diffuser and plank
   add('carbon', floorPlate([[0.26, 1.3], [0.55, 0.95], [0.86, 0.55], [0.9, -1.3], [0.64, -1.6], [0.56, -2.3], [-0.56, -2.3], [-0.64, -1.6], [-0.9, -1.3], [-0.86, 0.55], [-0.55, 0.95], [-0.26, 1.3]], 0.025, 0.06));
   both('carbon', plate([[0.55, 0.085], [-1.25, 0.085], [-1.25, 0.16], [0.35, 0.12]], 0.01, 0.89));
-  const ramp = new THREE.PlaneGeometry(1.1, 0.88); ramp.rotateX(-Math.PI / 2 + 0.3); ramp.translate(0, 0.2, -2.0); add('carbon', ramp);
+  const ramp = new THREE.PlaneGeometry(modern ? 1.36 : 1.1, 0.88); ramp.rotateX(-Math.PI / 2 + 0.3); ramp.translate(0, 0.2, -2.0); add('carbon', ramp);
   for (const x of [0, 0.2, 0.4, 0.56]) { const g = plate([[-1.6, 0.07], [-2.45, 0.08], [-2.45, 0.34], [-1.6, 0.09]], 0.01, x); add('carbon', g); if (x) add('carbon', mirrorX(g)); }
 
   // Front wing: 4 elements curling up into the endplates
@@ -267,7 +291,7 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
       const o = smooth(0.35, 0.95, Math.abs(x));
       return { y: e.y + e.rise * o, z: e.z - 0.12 * o, chord: e.chord * (1 - 0.25 * o), angle: e.a + 0.25 * o };
     }), { thick: 0.1, camber: 0.08 });
-    add(e.key, g);
+    add(gear.wing ? 'carbon' : e.key, g);
   }
   both('paint', plate([[3.14, 0.04], [2.58, 0.04], [2.55, 0.14], [2.62, 0.3], [2.8, 0.31], [3.0, 0.19], [3.14, 0.1]], 0.014, 0.985));
   both('carbon', rod([0.08, 0.26, 2.9], [0.12, 0.12, 2.98], 0.012));
@@ -275,9 +299,9 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
   // Rear wing (main plane fixed; DRS flap is a separate moving part), endplates, beam wing, pylons
   add('carbon', wing(spanStations(-0.5, 0.5, 20, (x) => {
     const o = smooth(0.32, 0.5, Math.abs(x));
-    return { y: 0.93 - 0.06 * o, z: -2.33, chord: 0.31, angle: 0.22 + 0.2 * o };
+    return { y: 0.93 + rearLift - 0.06 * o, z: -2.33, chord: 0.31, angle: 0.22 + 0.2 * o };
   }), { thick: 0.11, camber: 0.09 }));
-  both('paint', plate([[-2.26, 0.66], [-2.86, 0.6], [-2.88, 1.04], [-2.66, 1.09], [-2.36, 1.02], [-2.26, 0.86]], 0.014, 0.508));
+  both('paint', plate([[-2.26, 0.66], [-2.86, 0.6], [-2.88, 1.04], [-2.66, 1.09], [-2.36, 1.02], [-2.26, 0.86]], 0.014, 0.508).translate(0, rearLift, 0));
   add('carbon', wing(spanStations(-0.42, 0.42, 10, () => ({ y: 0.4, z: -2.5, chord: 0.13, angle: 0.15 })), { thick: 0.12, camber: 0.08 }));
   add('carbon', wing(spanStations(-0.42, 0.42, 10, () => ({ y: 0.47, z: -2.6, chord: 0.11, angle: 0.45 })), { thick: 0.12, camber: 0.08 }));
   both('carbon', plate([[-2.2, 0.42], [-2.42, 0.42], [-2.5, 0.93], [-2.36, 0.93]], 0.012, 0.06));
@@ -306,7 +330,10 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
   car.add(body);
 
   // Number boards
-  const numTex = tex.label(String(team.number), null, '#ffffff', 256, 128, '900 96px system-ui, Helvetica, Arial');
+  const numberStyle = gear.numbers ? (style.numbers ?? 0) : -1;
+  const numberText = numberStyle === 2 ? '#' + team.number : String(team.number);
+  const numberFont = numberStyle === 0 ? '900 96px monospace' : '900 96px system-ui, Helvetica, Arial';
+  const numTex = tex.label(numberText, numberStyle === 2 ? team.livery.stripe : null, '#ffffff', 256, 128, numberFont, numberStyle === 1 ? team.livery.stripe : null);
   const numMat = new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false, toneMapped: false });
   const nose = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), numMat);
   nose.rotation.x = -Math.PI / 2 + 0.2; nose.rotation.z = Math.PI; nose.position.set(0, 0.512, 2.12); car.add(nose);
@@ -315,13 +342,30 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
     fin.rotation.y = s * Math.PI / 2; fin.position.set(s * 0.008, 0.76, -1.55); car.add(fin);
   }
 
+  if (gear.graphic || gear.chassis === 'works') {
+    const graphic = gear.graphic ? 'COMEBACK' : 'WORKS · ' + String(team.number).padStart(2, '0');
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.1), new THREE.MeshBasicMaterial({
+      map: tex.label(graphic, team.livery.stripe, '#ffffff'), side: THREE.DoubleSide,
+    }));
+    badge.position.set(0, 0.94 + rearLift, -2.75);
+    badge.rotation.y = Math.PI;
+    car.add(badge);
+  }
+
   // DRS flap (pivot at its leading edge)
-  const flapPivot = new THREE.Group(); flapPivot.position.set(0, 1.0, -2.6);
+  const flapPivot = new THREE.Group(); flapPivot.position.set(0, 1.0 + rearLift, -2.6);
   const flap = new THREE.Mesh(wing(spanStations(-0.5, 0.5, 16, () => ({ y: 0, z: 0, chord: 0.2, angle: 0 })), { thick: 0.1, camber: 0.08 }), M.livery);
   flap.castShadow = shadows; flapPivot.add(flap); flapPivot.rotation.x = 0.75; car.add(flapPivot);
 
   // Rain light
   const rain = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.rain); rain.position.set(0, 0.36, -2.68); car.add(rain);
+  if (gear.tail) {
+    for (const x of [-0.35, 0.35]) {
+      const extra = new THREE.Mesh(rain.geometry, rain.material);
+      extra.position.set(x, 0.43, -2.68);
+      car.add(extra);
+    }
+  }
 
   // Wheels
   const wheels = [];
@@ -342,7 +386,7 @@ export function buildCar(team, { compound = 'medium', shadows = true } = {}) {
       ring.rotation.y = s * Math.PI / 2; ring.position.x = s * (W / 2 + 0.002); spin.add(ring); sides.push(ring);
       const cover = new THREE.Mesh(new THREE.CircleGeometry(rimR, 32), M.rim);
       cover.rotation.y = s * Math.PI / 2; cover.position.x = s * (W / 2 - 0.03); spin.add(cover);
-      const stripe = new THREE.Mesh(new THREE.RingGeometry(rimR * 0.55, rimR * 0.68, 32, 1, 0, Math.PI * 1.2), M.accent);
+      const stripe = new THREE.Mesh(new THREE.RingGeometry(rimR * (gear.wheels === 'covers' ? 0.78 : 0.55), rimR * (gear.wheels === 'covers' ? 0.94 : 0.68), 32, 1, 0, Math.PI * 1.2), M.accent);
       stripe.rotation.y = s * Math.PI / 2; stripe.position.x = s * (W / 2 - 0.028); spin.add(stripe);
       const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 12), M.metal);
       nut.rotation.z = Math.PI / 2; nut.position.x = s * (W / 2 - 0.02); spin.add(nut);
@@ -380,5 +424,8 @@ export function animateCar(car, { speed = 0, steer = 0, dt = 0, drs = false, rai
   }
   const target = drs ? 0.12 : 0.75;
   u.flapPivot.rotation.x += (target - u.flapPivot.rotation.x) * Math.min(1, dt * 10);
-  u.rain.material.emissiveIntensity = rainOn ? (Math.sin(time * 18) > 0 ? 6 : 0.3) : 0.25;
+  const doublePulse = u.team.gear?.tail && u.team.gearStyles?.tail === 1;
+  const phase = time % 1;
+  const bright = doublePulse ? phase < 0.12 || (phase > 0.22 && phase < 0.34) : Math.sin(time * 18) > 0;
+  u.rain.material.emissiveIntensity = rainOn ? (bright ? 6 : 0.3) : 0.25;
 }

@@ -1,5 +1,5 @@
 // F1 TV-style heads-up display: timing tower, lap timer, speed/gear/RPM, ERS, tyres, minimap, start lights, messages, modals.
-import { TYRES } from './carModel.js';
+import { TYRES, CRITICAL_TYRE_WEAR } from './carModel.js';
 
 const fmt = (t) => (t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '-:--.---');
 
@@ -17,7 +17,7 @@ export class Hud {
       <div class="dash">
         <div class="tyrebox"><div class="tyre-ring" id="hTyre">M</div><div><div class="small">TYRES</div><b id="hWear">100%</b><div class="small">DAMAGE <b id="hDmg">0%</b></div></div></div>
         <div class="speedo"><div class="rpm"><i id="hRpm"></i></div><div class="speed-row"><b id="hSpeed">0</b><span>KM/H</span><div class="gear" id="hGear">N</div></div>
-          <div class="ers"><span>ERS</span><div class="ersbar"><i id="hErs"></i></div><span id="hBoost" class="boost">BOOST</span></div></div>
+          <div class="ers"><span>ERS</span><div class="ersbar"><i id="hErs"></i></div><span id="hBoost" class="boost">BOOST</span><span id="hDrs" class="drs">DRS</span></div></div>
         <div class="status" id="hStatus"></div>
       </div>
       <canvas class="minimap" id="hMap" width="240" height="240"></canvas>
@@ -45,6 +45,14 @@ export class Hud {
     const path = (lat = 0) => { g.beginPath(); for (let i = 0; i <= T.n; i += 2) { const p = T.point(i * T.ds, lat); const [x, y] = this.mapT(p.x, p.z); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); };
     g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 9; path(); g.stroke();
     g.strokeStyle = '#e9eef5'; g.lineWidth = 4.5; path(); g.stroke();
+    // DRS zones
+    g.strokeStyle = '#2ee66b'; g.lineWidth = 4.5;
+    T.drsZoneAt(0);
+    for (const z of T.drsZones) {
+      g.beginPath();
+      for (let d = 0; d <= z.len; d += 4) { const p = T.point(z.from + d, 0); const [x, y] = this.mapT(p.x, p.z); d ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
     // pit lane
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath();
     for (let r = T.pit.from; r <= T.pit.to; r += 4) { const p = T.point(r, T.pit.side * T.pitOffset(r)); const [x, y] = this.mapT(p.x, p.z); r === T.pit.from ? g.moveTo(x, y) : g.lineTo(x, y); }
@@ -84,6 +92,8 @@ export class Hud {
     e.hRpm.className = rpmPct > 0.92 ? 'red' : rpmPct > 0.75 ? 'amber' : '';
     e.hErs.style.width = `${p.ers * 100}%`;
     e.hBoost.classList.toggle('on', !!p.boost);
+    e.hDrs.classList.toggle('on', !!p.drs);
+    e.hDrs.classList.toggle('ready', !p.drs && !!p.drsReady);
     // tyres
     const t = TYRES[p.compound];
     e.hTyre.textContent = t.name[0]; e.hTyre.style.borderColor = t.colour;
@@ -95,7 +105,19 @@ export class Hud {
     if (p.inPit) status = '<span class="pitlim">PIT LIMITER 80</span>';
     else if (!p.pit.done && R.state === 'racing') status = p.laps >= 0 && wear < 55 ? '<span class="warnbox">BOX THIS LAP — tyres worn</span>' : '<span class="small">Pit stop still to do</span>';
     else if (p.pit.done) status = '<span class="good">Pit stop done ✓</span>';
+    if (R.mode === 'timetrial') {
+      const d = R.ghostDelta();
+      status = !R.ghost ? '<span class="small">Time trial · set a lap to create your ghost 👻</span>'
+        : d === null ? `<span class="small">👻 Ghost to beat: <b>${fmt(R.ghost.time)}</b></span>`
+        : `<span class="${d <= 0 ? 'good' : 'warnbox'}">👻 GHOST ${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}s</span>`;
+    } else if (!p.inPit && R.state === 'racing' && p.drs) status = '<span class="drsbox">DRS OPEN · flap up, faster on the straight</span>';
+    else if (!p.inPit && R.state === 'racing' && p.tow > 0.45) status = '<span class="good">SLIPSTREAM · tow from the car ahead</span>';
     if (p.surf && ['grass', 'gravel'].includes(p.surf.name) && R.state === 'racing') status = '<span class="warnbox">OFF TRACK</span>';
+    if (R.state === 'racing' && p.wear >= CRITICAL_TYRE_WEAR) {
+      const tyreStatus = p.wear >= 1 ? 'PUNCTURE' : 'TYRES CRITICAL';
+      const instruction = p.inPit ? 'STOP IN YOUR BOX' : 'PIT THIS LAP';
+      status = `<span class="warnbox">${tyreStatus} · ${instruction}</span>`;
+    }
     if (status !== this.lastStatus) { e.hStatus.innerHTML = status; this.lastStatus = status; }
     // start lights
     const lit = R.state === 'lights' ? R.litCount : 0;
@@ -109,7 +131,7 @@ export class Hud {
         let gap = k === 0 ? 'Leader' : c.lapsDown >= 1 ? `+${c.lapsDown} LAP` : c.gap != null ? `+${c.gap.toFixed(1)}` : '';
         if (c.pit.state) gap = 'PIT';
         if (c.finished) gap = '🏁';
-        return `<div class="trow ${c.isPlayer ? 'me' : ''}"><span class="tp">${k + 1}</span><i style="background:${c.team.livery.base}"></i><b>${c.driver.code}</b><span class="tyrechip" style="border-color:${TYRES[c.compound].colour}">${TYRES[c.compound].name[0]}</span><span class="tg">${gap}</span></div>`;
+        return `<div class="trow ${c.isPlayer ? 'me' : ''}"><span class="tp">${k + 1}</span><i style="background:${c.team.livery.base}"></i><span class="tname"><b>${c.driver.code}</b>${c.style ? `<small>${c.style.label}</small>` : ''}</span><span class="tyrechip" style="border-color:${TYRES[c.compound].colour}">${TYRES[c.compound].name[0]}</span><span class="tg">${gap}</span></div>`;
       }).join('');
     }
     // minimap
